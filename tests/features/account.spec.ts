@@ -7,19 +7,25 @@ const HAS_CREDENTIALS = !!(process.env.TEST_USER_EMAIL && process.env.TEST_USER_
 // ── Address book ──────────────────────────────────────────────────────────────
 //
 // Tests run serially: add → verify → edit → verify → delete → verify.
-// A fixed test city ("E2E Test City") is used as a marker so subsequent
-// runs can identify and clean up leftover entries if a previous run failed.
+//
+// City uses the env value (a real city, required to pass IWD address validation).
+// The street "42 Playwright Ave" is the unique test marker — it is always visible
+// in the Additional Address Entries table (the Company column is not shown there).
 
 test.describe('Account — Address book', () => {
   test.skip(!HAS_CREDENTIALS, 'Set TEST_USER_EMAIL and TEST_USER_PASSWORD in .env');
   test.describe.configure({ mode: 'serial' });
 
+  const TEST_STREET   = '42 Playwright Ave';
+  const LAST_NAME_V1  = 'Tester';
+  const LAST_NAME_V2  = 'TesterUpdated';
+
   const TEST_ADDRESS = {
-    firstName:   process.env.TEST_SHIPPING_FIRSTNAME ?? 'E2E',
-    lastName:    process.env.TEST_SHIPPING_LASTNAME  ?? 'Tester',
+    firstName:   'E2E',
+    lastName:    LAST_NAME_V1,
     phone:       process.env.TEST_SHIPPING_PHONE     ?? '5125550199',
-    street:      process.env.TEST_SHIPPING_STREET    ?? '42 Playwright Ave',
-    city:        'E2E Test City',
+    street:      TEST_STREET,
+    city:        process.env.TEST_SHIPPING_CITY      ?? 'Austin',
     countryCode: process.env.TEST_SHIPPING_COUNTRY   ?? 'US',
     region:      process.env.TEST_SHIPPING_STATE     ?? 'Texas',
     postcode:    process.env.TEST_SHIPPING_POSTCODE  ?? '78701',
@@ -54,50 +60,55 @@ test.describe('Account — Address book', () => {
     await waitForLoader(page);
     await waitForPageReady(page);
 
-    // Should redirect to address book list; test address should be present
+    // Should redirect to address book; the test address is identified by its unique street
     await expect(page).toHaveURL(/customer\/address/, { timeout: 15_000 });
-    await expect(page.getByText(TEST_ADDRESS.city)).toBeVisible();
+    await expect(page.getByText(TEST_STREET, { exact: false })).toBeVisible();
   });
 
   test('edit address saves the change', async ({ page }) => {
     await page.goto('/customer/address/');
     await waitForPageReady(page);
 
-    // Find the address entry with our test city and click its Edit link
+    // Find the test address by its unique street and click Edit
     const addressBlock = page.locator('.additional-addresses tr, .addresses-list .item').filter({
-      hasText: TEST_ADDRESS.city,
+      hasText: TEST_STREET,
     }).first();
     await expect(addressBlock).toBeVisible({ timeout: 10_000 });
     await addressBlock.getByRole('link', { name: /edit/i }).click();
     await waitForPageReady(page);
 
-    const updatedCity = 'E2E Updated City';
-    const cityField = page.locator('input[name="city"]');
-    await cityField.fill(updatedCity);
+    // Change the last name — it's visible in the table and easy to verify
+    const lastNameField = page.locator('input[name="lastname"]');
+    await lastNameField.fill(LAST_NAME_V2);
     await page.locator('button.save.primary, button[title="Save Address"]').click();
     await waitForLoader(page);
     await waitForPageReady(page);
 
     await expect(page).toHaveURL(/customer\/address/, { timeout: 15_000 });
-    await expect(page.getByText(updatedCity)).toBeVisible();
+    await expect(page.getByText(LAST_NAME_V2)).toBeVisible();
   });
 
   test('delete address removes it from the list', async ({ page }) => {
     await page.goto('/customer/address/');
     await waitForPageReady(page);
 
-    const updatedCity = 'E2E Updated City';
+    // Find by the updated last name (confirms the edit test ran)
     const addressBlock = page.locator('.additional-addresses tr, .addresses-list .item').filter({
-      hasText: updatedCity,
+      hasText: LAST_NAME_V2,
     }).first();
     await expect(addressBlock).toBeVisible({ timeout: 10_000 });
 
-    // Accept the JS confirm dialog that Magento shows on delete
+    // Accept whichever confirmation Magento uses (native dialog or KO modal)
     page.once('dialog', (dialog) => dialog.accept());
     await addressBlock.getByRole('link', { name: /delete/i }).click();
-    await waitForPageReady(page);
 
-    await expect(page.getByText(updatedCity)).not.toBeVisible({ timeout: 10_000 });
+    const modalConfirm = page.locator('.modal-popup .action-primary, .modal-popup .action.accept').first();
+    if (await modalConfirm.isVisible({ timeout: 2_000 }).catch(() => false)) {
+      await modalConfirm.click();
+    }
+
+    await waitForPageReady(page);
+    await expect(page.getByText(TEST_STREET, { exact: false })).not.toBeVisible({ timeout: 10_000 });
   });
 });
 
@@ -116,10 +127,9 @@ test.describe('Account — Order history', () => {
 
     await expect(page.getByRole('heading', { name: /my orders/i })).toBeVisible();
 
-    // If the account has no orders yet, Magento shows an empty-state message.
-    // Either a table row or the empty notice is an acceptable result.
+    // Either a table row or the empty-state message is acceptable
     const orderRow = page.locator('.orders-history tbody tr, .order-items').first();
-    const emptyMsg = page.locator('.message.info.empty, .orders-history .empty');
+    const emptyMsg  = page.locator('.message.info.empty, .orders-history .empty');
 
     const hasOrders = await orderRow.isVisible({ timeout: 5_000 }).catch(() => false);
     const isEmpty   = await emptyMsg.isVisible({ timeout: 2_000 }).catch(() => false);
@@ -138,7 +148,6 @@ test.describe('Account — Order history', () => {
       return;
     }
 
-    // Order number column: Magento renders it as a link
     const orderNumber = orderRow.locator('td.id, .order-number, td:first-child').first();
     await expect(orderNumber).toBeVisible();
     const orderText = await orderNumber.innerText();

@@ -79,18 +79,27 @@ test.describe('Minicart extended', () => {
     await openMinicart(page);
 
     const qtyInput = page.locator('input.item-qty, .minicart-items input[data-cart-item-id]').first();
-    await qtyInput.fill('2');
+    await expect(qtyInput).toBeVisible({ timeout: 10_000 });
 
-    // Luma shows an update button per line item when qty changes
+    // Triple-click to select all, then type — triggers both input and change events
+    // that KO bindings require (plain fill() may not fire change)
+    await qtyInput.click({ clickCount: 3 });
+    await qtyInput.type('2');
+
+    // Luma shows an update button per item when qty changes; click it if present
     const updateBtn = page.locator('.update-cart-item').first();
-    const updateVisible = await updateBtn.isVisible({ timeout: 2_000 }).catch(() => false);
+    const updateVisible = await updateBtn.isVisible({ timeout: 3_000 }).catch(() => false);
     if (updateVisible) {
       await updateBtn.click();
     } else {
-      await qtyInput.press('Enter');
+      await qtyInput.press('Tab'); // blur triggers KO change binding
     }
 
-    await waitForPageReady(page);
+    // Wait for the KO counter to reflect the new qty rather than relying on networkidle
+    await page.waitForFunction(
+      () => parseInt((document.querySelector('.minicart-wrapper .counter-number') as HTMLElement)?.innerText ?? '0') >= 2,
+      { timeout: 15_000 },
+    );
     const count = await getMinicartCount(page);
     expect(count).toBeGreaterThanOrEqual(2);
   });
@@ -101,11 +110,28 @@ test.describe('Minicart extended', () => {
     const deleteBtn = page.locator('.minicart-items .action.delete').first();
     await expect(deleteBtn).toBeVisible({ timeout: 10_000 });
 
-    // Magento may show a JS confirm dialog on delete — accept it automatically
+    // Handle native window.confirm() dialog if present
     page.once('dialog', (dialog) => dialog.accept());
     await deleteBtn.click();
 
-    await waitForPageReady(page);
+    // Custom themes may use a KO modal instead of window.confirm — accept it if shown
+    const modalConfirm = page.locator('.modal-popup .action-primary, .modal-popup .action.accept').first();
+    if (await modalConfirm.isVisible({ timeout: 2_000 }).catch(() => false)) {
+      await modalConfirm.click();
+    }
+
+    // Wait for the KO counter to reach 0.
+    // When the cart is empty, Magento hides the element — innerText becomes ''
+    // and parseInt('') === NaN, so we check for empty/zero explicitly.
+    await page.waitForFunction(
+      () => {
+        const el = document.querySelector('.minicart-wrapper .counter-number') as HTMLElement;
+        if (!el) return true;
+        const text = el.innerText.trim();
+        return text === '' || parseInt(text) === 0;
+      },
+      { timeout: 15_000 },
+    );
     const count = await getMinicartCount(page);
     expect(count).toBe(0);
   });
