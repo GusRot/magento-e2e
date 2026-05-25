@@ -46,3 +46,47 @@ test.describe('Category page', () => {
     await expect(categoryPage.page.getByRole('heading', { level: 1 })).toBeVisible();
   });
 });
+
+test.describe('Category — sorting & view modes', () => {
+  test.skip(!CATEGORY_URL_KEY, 'Set CATEGORY_URL_KEY in .env to enable category tests');
+
+  test('sort by price updates URL', async ({ categoryPage }) => {
+    await categoryPage.goto(CATEGORY_URL_KEY!);
+    await categoryPage.sortSelect.selectOption('price');
+    await categoryPage.page.waitForURL(/product_list_order=price/, { timeout: 15_000 });
+    await expect(categoryPage.page).toHaveURL(/product_list_order=price/);
+  });
+
+  test('sort by name updates URL', async ({ categoryPage }) => {
+    await categoryPage.goto(CATEGORY_URL_KEY!);
+    await categoryPage.sortSelect.selectOption('name');
+    await categoryPage.page.waitForURL(/product_list_order=name/, { timeout: 15_000 });
+    await expect(categoryPage.page).toHaveURL(/product_list_order=name/);
+  });
+
+  test('list view mode toggle updates URL', async ({ categoryPage }) => {
+    await categoryPage.goto(CATEGORY_URL_KEY!);
+    const listLink = categoryPage.listModeLink;
+    const isVisible = await listLink.isVisible({ timeout: 5_000 }).catch(() => false);
+    if (!isVisible) {
+      test.skip(true, 'List view mode toggle not present on this category');
+      return;
+    }
+    await listLink.click();
+    await categoryPage.page.waitForURL(/product_list_mode=list/, { timeout: 15_000 });
+    await expect(categoryPage.page).toHaveURL(/product_list_mode=list/);
+  });
+
+  test('layered navigation filters are visible', async ({ categoryPage }) => {
+    await categoryPage.goto(CATEGORY_URL_KEY!);
+    const isVisible = await categoryPage.layeredNav.isVisible({ timeout: 5_000 }).catch(() => false);
+    if (!isVisible) {
+      test.skip(true, 'No layered nav on this category');
+      return;
+    }
+    await expect(categoryPage.layeredNav).toBeVisible();
+    // At least one filter option should be present
+    const filterItems = categoryPage.page.locator('.sidebar-main .filter-options-item, #layered-filter-block .filter-options-item');
+    await expect(filterItems.first()).toBeVisible();
+  });
+});

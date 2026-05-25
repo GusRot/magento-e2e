@@ -31,6 +31,27 @@ export class CartPage extends BasePage {
     return this.page.locator('.cart-empty');
   }
 
+  // Coupon / discount section
+  get couponSection(): Locator {
+    return this.page.locator('#block-discount, .discount').first();
+  }
+
+  get couponField(): Locator {
+    return this.page.locator('#coupon_code');
+  }
+
+  get couponApplyButton(): Locator {
+    return this.page.locator('.discount button.action.apply, #discount-form button[type="submit"]').first();
+  }
+
+  get couponCancelButton(): Locator {
+    return this.page.locator('#discount-cancel-button, .action.cancel.primary').first();
+  }
+
+  get discountRow(): Locator {
+    return this.page.locator('.totals.discount, tr.totals.discount').first();
+  }
+
   async goto(): Promise<void> {
     await super.goto('/checkout/cart');
   }

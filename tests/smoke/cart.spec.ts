@@ -67,6 +67,50 @@ test.describe('Cart page', () => {
   });
 });
 
+test.describe('Minicart extended', () => {
+  test.skip(!SIMPLE_URL_KEY, 'Set PRODUCT_SIMPLE_URL_KEY in .env to enable cart tests');
+
+  test.beforeEach(async ({ productPage }) => {
+    await productPage.goto(SIMPLE_URL_KEY!);
+    await productPage.addToCart();
+  });
+
+  test('update quantity in minicart reflects new count', async ({ page }) => {
+    await openMinicart(page);
+
+    const qtyInput = page.locator('input.item-qty, .minicart-items input[data-cart-item-id]').first();
+    await qtyInput.fill('2');
+
+    // Luma shows an update button per line item when qty changes
+    const updateBtn = page.locator('.update-cart-item').first();
+    const updateVisible = await updateBtn.isVisible({ timeout: 2_000 }).catch(() => false);
+    if (updateVisible) {
+      await updateBtn.click();
+    } else {
+      await qtyInput.press('Enter');
+    }
+
+    await waitForPageReady(page);
+    const count = await getMinicartCount(page);
+    expect(count).toBeGreaterThanOrEqual(2);
+  });
+
+  test('remove item from minicart empties the cart', async ({ page }) => {
+    await openMinicart(page);
+
+    const deleteBtn = page.locator('.minicart-items .action.delete').first();
+    await expect(deleteBtn).toBeVisible({ timeout: 10_000 });
+
+    // Magento may show a JS confirm dialog on delete — accept it automatically
+    page.once('dialog', (dialog) => dialog.accept());
+    await deleteBtn.click();
+
+    await waitForPageReady(page);
+    const count = await getMinicartCount(page);
+    expect(count).toBe(0);
+  });
+});
+
 test.describe('Empty cart', () => {
   test('shows empty cart message when no items are present', async ({ cartPage, page }) => {
     // Clear cart by navigating to the empty cart endpoint

@@ -76,6 +76,29 @@ export async function proceedToCheckoutFromMinicart(page: Page): Promise<void> {
 }
 
 /**
+ * Apply a coupon code in the cart page discount section.
+ * Expands the coupon section if it is collapsed, fills the code, and clicks Apply.
+ * Call this after navigating to /checkout/cart.
+ */
+export async function applyCoupon(page: Page, code: string): Promise<void> {
+  // Expand the discount section if it is collapsible and currently closed
+  const discountTitle = page.locator('#block-discount-heading, .discount .title, [data-toggle="collapse"][href*="discount"]').first();
+  const titleVisible = await discountTitle.isVisible({ timeout: 2_000 }).catch(() => false);
+  if (titleVisible) {
+    const expanded = await discountTitle.getAttribute('aria-expanded');
+    if (expanded !== 'true') {
+      await discountTitle.click();
+      await page.waitForSelector('#coupon_code', { state: 'visible', timeout: 5_000 });
+    }
+  }
+
+  await page.locator('#coupon_code').fill(code);
+  const applyBtn = page.locator('.discount button.action.apply, #discount-form button[type="submit"]').first();
+  await applyBtn.click();
+  await waitForLoader(page);
+}
+
+/**
  * Empty the cart for the currently logged-in customer.
  *
  * Magento stores the cart server-side per customer account — clearing browser

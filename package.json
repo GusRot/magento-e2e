@@ -10,8 +10,10 @@
     "test:checkout": "playwright test --project=chromium tests/checkout/",
     "test:checkout:headed": "playwright test --project=headed tests/checkout/",
     "test:checkout:debug": "PWDEBUG=1 playwright test --project=chromium tests/checkout/",
-    "test:all": "playwright test --project=chromium tests/smoke/ tests/checkout/",
-    "test:all:headed": "playwright test --project=headed tests/smoke/ tests/checkout/",
+    "test:features": "playwright test --project=chromium tests/features/",
+    "test:features:headed": "playwright test --project=headed tests/features/",
+    "test:all": "playwright test --project=chromium tests/smoke/ tests/features/ tests/checkout/",
+    "test:all:headed": "playwright test --project=headed tests/smoke/ tests/features/ tests/checkout/",
     "test:ui": "playwright test --ui",
     "test:report": "playwright show-report",
     "install:browsers": "playwright install chromium"

@@ -30,6 +30,15 @@ export class CategoryPage extends BasePage {
     return this.page.locator('.sidebar-main .filter, #layered-filter-block');
   }
 
+  get sortSelect(): Locator {
+    return this.page.locator('#sorter, .toolbar-sorter select').first();
+  }
+
+  // The inactive view-mode link (the active one is a <strong>, not clickable as a link)
+  get listModeLink(): Locator {
+    return this.page.locator('a.modes-mode[data-value="list"], .mode-list:not(strong)').first();
+  }
+
   async goto(urlKey: string): Promise<void> {
     await super.goto(`/${urlKey}.html`);
   }
