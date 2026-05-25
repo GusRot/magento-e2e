@@ -1,0 +1,24 @@
+{
+  "name": "magento-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Playwright E2E smoke tests for a Magento 2 Luma-based storefront",
+  "scripts": {
+    "test:smoke": "playwright test --project=chromium tests/smoke/",
+    "test:smoke:headed": "playwright test --project=headed tests/smoke/",
+    "test:smoke:debug": "PWDEBUG=1 playwright test --project=chromium tests/smoke/",
+    "test:checkout": "playwright test --project=chromium tests/checkout/",
+    "test:checkout:headed": "playwright test --project=headed tests/checkout/",
+    "test:checkout:debug": "PWDEBUG=1 playwright test --project=chromium tests/checkout/",
+    "test:all": "playwright test --project=chromium tests/smoke/ tests/checkout/",
+    "test:all:headed": "playwright test --project=headed tests/smoke/ tests/checkout/",
+    "test:ui": "playwright test --ui",
+    "test:report": "playwright show-report",
+    "install:browsers": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "dotenv": "^16.4.5",
+    "typescript": "^5.6.0"
+  }
+}
