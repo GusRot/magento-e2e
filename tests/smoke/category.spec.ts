@@ -1,147 +1,95 @@
 import { test, expect } from '../../fixtures';
-
-/**
- * Set CATEGORY_URL_KEY in .env to a valid category URL key in your Magento install.
- * Example: CATEGORY_URL_KEY=accessories
- */
-const CATEGORY_URL_KEY = process.env.CATEGORY_URL_KEY;
+import { env } from '../../helpers/env';
+import { NO_CATEGORY } from '../../helpers/navigation';
+import { appears, waitForPageReady } from '../../helpers/magento-waits';
 
 test.describe('Category page', () => {
-  test.skip(!CATEGORY_URL_KEY, 'Set CATEGORY_URL_KEY in .env to enable category tests');
+  test.skip(!env.categoryUrlKey, NO_CATEGORY);
 
-  test('opens and renders product grid', async ({ categoryPage }) => {
-    await categoryPage.goto(CATEGORY_URL_KEY!);
+  test.beforeEach(async ({ categoryPage }) => {
+    await categoryPage.goto(env.categoryUrlKey);
+  });
 
+  test('renders title, toolbar and products', async ({ categoryPage }) => {
     await expect(categoryPage.pageTitle).toBeVisible();
-    await expect(categoryPage.productGrid).toBeVisible();
+    await expect(categoryPage.toolbar).toBeVisible();
     await expect(categoryPage.productItems.first()).toBeVisible();
   });
 
-  test('displays at least one product', async ({ categoryPage }) => {
-    await categoryPage.goto(CATEGORY_URL_KEY!);
-
-    const count = await categoryPage.productItems.count();
-    expect(count).toBeGreaterThan(0);
+  test('product link opens its product page', async ({ categoryPage, productPage, page }) => {
+    const href = await categoryPage.firstProductLink.getAttribute('href');
+    await categoryPage.firstProductLink.click();
+    await page.waitForURL(url => url.pathname === new URL(href!, env.baseUrl).pathname);
+    await expect(productPage.pageTitle).toBeVisible();
   });
 
-  test('has a working toolbar', async ({ categoryPage }) => {
-    await categoryPage.goto(CATEGORY_URL_KEY!);
-    await expect(categoryPage.toolbar).toBeVisible();
+  for (const order of ['price', 'name']) {
+    test(`sorts by ${order}`, async ({ categoryPage, page }) => {
+      test.skip(await categoryPage.sortSelect.locator(`option[value="${order}"]`).count() === 0, `Sorting by ${order} is disabled`);
+      await categoryPage.sortSelect.selectOption(order);
+      await page.waitForURL(new RegExp(`product_list_order=${order}`));
+      await expect(categoryPage.productItems.first()).toBeVisible();
+    });
+  }
+
+  test('switches to list mode', async ({ categoryPage, page }) => {
+    test.skip(!(await appears(categoryPage.listModeLink)), 'List mode is disabled on this store');
+    await categoryPage.listModeLink.click();
+    await page.waitForURL(/product_list_mode=list/);
+    await expect(page.locator('.products-list .product-item').first()).toBeVisible();
   });
 
-  test('first product link navigates to a PDP', async ({ categoryPage }) => {
-    await categoryPage.goto(CATEGORY_URL_KEY!);
+  test('changes the number of products per page', async ({ categoryPage, page }) => {
+    test.skip(!(await appears(categoryPage.limiter)), 'This category has no items-per-page selector');
+    const other = await categoryPage.limiter.locator('option:not([selected])').last().getAttribute('value').catch(() => null);
+    test.skip(!other, 'Only one page size is available');
+    await categoryPage.limiter.selectOption(other!);
+    await page.waitForURL(/product_list_limit=/);
+    await expect(categoryPage.productItems.first()).toBeVisible();
+  });
 
-    const firstLink = categoryPage.firstProductLink;
-    const href = await firstLink.getAttribute('href');
-    expect(href).toBeTruthy();
+  test('applies a layered navigation filter', async ({ categoryPage, page }) => {
+    test.skip(await categoryPage.filterTitles.count() === 0, 'This category has no filters');
+    const link = page.locator('#narrow-by-list .filter-options-content a[href*="?"]');
+    if (!(await link.first().isVisible())) {
+      await categoryPage.filterTitles.first().click();
+    }
+    const visible = link.locator('visible=true').first();
+    test.skip(!(await appears(visible)), 'The first filter has no plain link options');
 
-    await firstLink.click();
-    await categoryPage.page.waitForLoadState('domcontentloaded');
-
-    // PDP URL should end in .html
-    await expect(categoryPage.page).toHaveURL(/.html/);
-
-    // There should be an H1 with the product name
-    await expect(categoryPage.page.getByRole('heading', { level: 1 })).toBeVisible();
+    const before = page.url();
+    await visible.click();
+    await expect(page).not.toHaveURL(before);
+    await waitForPageReady(page);
+    await expect(categoryPage.productItems.first()).toBeVisible();
   });
 });
 
-test.describe('Category — sorting & view modes', () => {
-  test.skip(!CATEGORY_URL_KEY, 'Set CATEGORY_URL_KEY in .env to enable category tests');
+test.describe('Category price filter', () => {
+  test.skip(!env.categoryUrlKey, NO_CATEGORY);
 
-  test('sort by price updates URL', async ({ categoryPage }) => {
-    await categoryPage.goto(CATEGORY_URL_KEY!);
-    await categoryPage.sortSelect.selectOption('price');
-    await categoryPage.page.waitForURL(/product_list_order=price/, { timeout: 15_000 });
-    await expect(categoryPage.page).toHaveURL(/product_list_order=price/);
+  test('a malformed price value does not break the page', async ({ categoryPage }) => {
+    const response = await categoryPage.goto(env.categoryUrlKey, '?price=abc-');
+    expect(response?.status()).toBe(200);
+    await expect(categoryPage.pageTitle).toBeVisible();
   });
 
-  test('sort by name updates URL', async ({ categoryPage }) => {
-    await categoryPage.goto(CATEGORY_URL_KEY!);
-    await categoryPage.sortSelect.selectOption('name');
-    await categoryPage.page.waitForURL(/product_list_order=name/, { timeout: 15_000 });
-    await expect(categoryPage.page).toHaveURL(/product_list_order=name/);
-  });
+  test('a price range only returns products inside it', async ({ categoryPage, page }) => {
+    await categoryPage.goto(env.categoryUrlKey);
+    const amounts = () => page.locator('.products.wrapper .product-item [data-price-type="finalPrice"]')
+      .evaluateAll(els => els.map(el => Number(el.getAttribute('data-price-amount'))));
 
-  // List view mode is disabled on this store — grid only.
-  // Restore this test if list view is ever enabled.
-  // test('list view mode toggle updates URL', async ({ categoryPage }) => {
-  //   await categoryPage.goto(CATEGORY_URL_KEY!);
-  //   const listLink = categoryPage.listModeLink;
-  //   await listLink.click();
-  //   await categoryPage.page.waitForURL(/product_list_mode=list/, { timeout: 15_000 });
-  //   await expect(categoryPage.page).toHaveURL(/product_list_mode=list/);
-  // });
+    const [first] = await amounts();
+    test.skip(!first, 'No prices are shown on this category');
+    const from = Math.floor(first);
+    const to = from + 1;
 
-  test('layered navigation filters are visible', async ({ categoryPage }) => {
-    await categoryPage.goto(CATEGORY_URL_KEY!);
-    const isVisible = await categoryPage.layeredNav.isVisible({ timeout: 5_000 }).catch(() => false);
-    if (!isVisible) {
-      test.skip(true, 'No layered nav on this category');
-      return;
+    await categoryPage.goto(env.categoryUrlKey, `?price=${from}-${to}`);
+    const filtered = await amounts();
+    expect(filtered.length).toBeGreaterThan(0);
+    for (const amount of filtered) {
+      expect(amount).toBeGreaterThanOrEqual(from);
+      expect(amount).toBeLessThanOrEqual(to);
     }
-    await expect(categoryPage.layeredNav).toBeVisible();
-    const filterItems = categoryPage.page.locator('.sidebar-main .filter-options-item, #layered-filter-block .filter-options-item');
-    await expect(filterItems.first()).toBeVisible();
-  });
-
-  test('applying a layered nav filter updates the URL', async ({ categoryPage }) => {
-    await categoryPage.goto(CATEGORY_URL_KEY!);
-    const isVisible = await categoryPage.layeredNav.isVisible({ timeout: 5_000 }).catch(() => false);
-    if (!isVisible) {
-      test.skip(true, 'No layered nav on this category');
-      return;
-    }
-
-    // Click the first filter option link (any attribute — price, category, size, etc.)
-    const filterLink = categoryPage.page.locator(
-      '.filter-options-content .item a, .filter-options-content a',
-    ).first();
-
-    const linkVisible = await filterLink.isVisible({ timeout: 5_000 }).catch(() => false);
-    if (!linkVisible) {
-      // Filter options may be inside a collapsed accordion — try opening first
-      const filterTitle = categoryPage.page.locator('.filter-options-item .filter-options-title').first();
-      if (await filterTitle.isVisible({ timeout: 2_000 }).catch(() => false)) {
-        await filterTitle.click();
-        await categoryPage.page.waitForTimeout(400);
-      }
-    }
-
-    const href = await filterLink.getAttribute('href');
-    expect(href).toBeTruthy();
-    await filterLink.click();
-    await categoryPage.page.waitForLoadState('domcontentloaded');
-
-    // URL should differ from the base category URL (contains filter param)
-    await expect(categoryPage.page).not.toHaveURL(`/${CATEGORY_URL_KEY}.html`);
-    // Products should still be shown
-    await expect(categoryPage.productItems.first()).toBeVisible({ timeout: 10_000 });
-  });
-
-  test('items per page selector updates URL', async ({ categoryPage }) => {
-    await categoryPage.goto(CATEGORY_URL_KEY!);
-
-    const limiter = categoryPage.page.locator('select#limiter, .toolbar-limiter select').first();
-    const limiterVisible = await limiter.isVisible({ timeout: 5_000 }).catch(() => false);
-    if (!limiterVisible) {
-      test.skip(true, 'Items per page limiter not present on this category');
-      return;
-    }
-
-    // Pick any option that differs from the currently selected one
-    const options = limiter.locator('option');
-    const count   = await options.count();
-    if (count < 2) {
-      test.skip(true, 'Only one limiter option available');
-      return;
-    }
-
-    // Select the last option (typically the largest page size)
-    const lastValue = await options.nth(count - 1).getAttribute('value');
-    await limiter.selectOption(lastValue!);
-    await categoryPage.page.waitForURL(/product_list_limit=/, { timeout: 15_000 });
-    await expect(categoryPage.page).toHaveURL(/product_list_limit=/);
   });
 });

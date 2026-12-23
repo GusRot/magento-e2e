@@ -1,20 +1,15 @@
 /**
- * Extended Playwright test fixtures.
- *
- * Import `test` and `expect` from this file instead of `@playwright/test`
- * to get pre-wired page objects and Magento helpers injected automatically.
- *
- * Usage in a spec file:
- *   import { test, expect } from '../../fixtures';
+ * Import `test` and `expect` from here instead of `@playwright/test` to get the page objects
+ * and a page prepared for Magento.
  */
-import { test as base } from '@playwright/test';
+import { Page, test as base } from '@playwright/test';
+import { env } from '../helpers/env';
 import { HomePage } from '../pages/HomePage';
 import { CategoryPage } from '../pages/CategoryPage';
 import { ProductPage } from '../pages/ProductPage';
 import { CartPage } from '../pages/CartPage';
 import { CheckoutPage } from '../pages/CheckoutPage';
 import { SearchResultsPage } from '../pages/SearchResultsPage';
-import { dismissCookieConsent } from '../helpers/magento-waits';
 
 export type MagentoFixtures = {
   homePage: HomePage;
@@ -25,25 +20,31 @@ export type MagentoFixtures = {
   searchResultsPage: SearchResultsPage;
 };
 
+/** Pre-accept Magento's cookie notice and auto-close configured popups that block a click. */
+export async function preparePage(page: Page): Promise<void> {
+  await page.context().addCookies([
+    { name: 'user_allowed_save_cookie', value: encodeURIComponent('{"1":1}'), url: env.baseUrl },
+  ]);
+  for (const selector of env.overlaySelectors) {
+    await page.addLocatorHandler(
+      page.locator(selector).first(),
+      button => button.click({ timeout: 2_000 }).catch(() => {}),
+      { noWaitAfter: true },
+    );
+  }
+}
+
 export const test = base.extend<MagentoFixtures>({
-  homePage: async ({ page }, use) => {
-    await use(new HomePage(page));
+  page: async ({ page }, use) => {
+    await preparePage(page);
+    await use(page);
   },
-  categoryPage: async ({ page }, use) => {
-    await use(new CategoryPage(page));
-  },
-  productPage: async ({ page }, use) => {
-    await use(new ProductPage(page));
-  },
-  cartPage: async ({ page }, use) => {
-    await use(new CartPage(page));
-  },
-  checkoutPage: async ({ page }, use) => {
-    await use(new CheckoutPage(page));
-  },
-  searchResultsPage: async ({ page }, use) => {
-    await use(new SearchResultsPage(page));
-  },
+  homePage: async ({ page }, use) => use(new HomePage(page)),
+  categoryPage: async ({ page }, use) => use(new CategoryPage(page)),
+  productPage: async ({ page }, use) => use(new ProductPage(page)),
+  cartPage: async ({ page }, use) => use(new CartPage(page)),
+  checkoutPage: async ({ page }, use) => use(new CheckoutPage(page)),
+  searchResultsPage: async ({ page }, use) => use(new SearchResultsPage(page)),
 });
 
 export { expect } from '@playwright/test';

@@ -1,22 +1,31 @@
 {
   "compilerOptions": {
-    "target": "ES2019",
+    "target": "ES2022",
     "module": "CommonJS",
-    "lib": ["ES2019", "DOM"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "strict": true,
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "moduleResolution": "node",
     "resolveJsonModule": true,
-    "outDir": ".tsc-out",
-    "rootDir": ".",
-    "baseUrl": ".",
-    "paths": {
-      "@helpers/*": ["helpers/*"],
-      "@pages/*": ["pages/*"],
-      "@fixtures": ["fixtures/index"]
-    }
+    "skipLibCheck": true,
+    "noEmit": true,
+    "noUnusedLocals": true,
+    "types": [
+      "node"
+    ]
   },
-  "include": ["."],
-  "exclude": ["node_modules", ".tsc-out", "test-results", "playwright-report"]
+  "include": [
+    "."
+  ],
+  "exclude": [
+    "node_modules",
+    ".tsc-out",
+    "test-results",
+    "playwright-report"
+  ]
 }

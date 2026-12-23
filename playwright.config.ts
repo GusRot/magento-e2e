@@ -1,67 +1,49 @@
 import { defineConfig, devices } from '@playwright/test';
-import dotenv from 'dotenv';
-import path from 'path';
+import { env } from './helpers/env';
 
-dotenv.config({ path: path.resolve(__dirname, '.env') });
-
-const BASE_URL = process.env.BASE_URL ?? 'https://magento.test';
-const TIMEOUT = Number(process.env.PLAYWRIGHT_TIMEOUT ?? 60_000);
-const ACTION_TIMEOUT = Number(process.env.PLAYWRIGHT_ACTION_TIMEOUT ?? 15_000);
-const NAVIGATION_TIMEOUT = Number(process.env.PLAYWRIGHT_NAVIGATION_TIMEOUT ?? 30_000);
+const ms = (name: string, fallback: number) => Number(process.env[name] || fallback);
 
 export default defineConfig({
   testDir: './tests',
 
-  // Magento sessions and cart state can conflict across workers — keep serial
+  // Magento keeps cart and session state server-side, and dev stores are slow: stay serial
   fullyParallel: false,
   workers: 1,
 
-  // Fail fast on CI if tests are accidentally left in `.only`
   forbidOnly: !!process.env.CI,
-
-  // Retry flaky tests once in CI; iterate locally without retries
   retries: process.env.CI ? 2 : 0,
+
+  // Safe mode never runs tests that leave data behind in the store
+  grepInvert: env.fullMode ? undefined : /@writes/,
 
   reporter: [
     ['list'],
     ['html', { open: 'never', outputFolder: 'playwright-report' }],
+    ['./reporters/summary.ts'],
     ...(process.env.CI ? [['github'] as ['github']] : []),
   ],
 
-  // Global test timeout (Magento pages can be slow, especially locally)
-  timeout: TIMEOUT,
+  timeout: ms('PLAYWRIGHT_TIMEOUT', 90_000),
+  expect: { timeout: 10_000 },
 
   use: {
-    baseURL: BASE_URL,
+    baseURL: env.baseUrl,
+    ignoreHTTPSErrors: true, // self-signed certificates are the norm on local stores
+    httpCredentials: env.httpCredentials,
+    extraHTTPHeaders: env.extraHeaders,
 
-    // Self-signed certs are common in local Magento dev environments
-    ignoreHTTPSErrors: true,
-
-    // Capture artifacts on failure for debugging
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
     trace: 'retain-on-failure',
 
-    // Per-action and per-navigation timeouts
-    actionTimeout: ACTION_TIMEOUT,
-    navigationTimeout: NAVIGATION_TIMEOUT,
+    actionTimeout: ms('PLAYWRIGHT_ACTION_TIMEOUT', 15_000),
+    navigationTimeout: ms('PLAYWRIGHT_NAVIGATION_TIMEOUT', 45_000),
   },
 
   outputDir: 'test-results',
 
   projects: [
-    {
-      name: 'chromium',
-      use: { ...devices['Desktop Chrome'], headless: true },
-    },
-    {
-      name: 'headed',
-      use: {
-        ...devices['Desktop Chrome'],
-        headless: false,
-        // Slowing down slightly makes headed runs easier to observe
-        launchOptions: { slowMo: 80 },
-      },
-    },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'headed', use: { ...devices['Desktop Chrome'], headless: false, launchOptions: { slowMo: 80 } } },
   ],
 });

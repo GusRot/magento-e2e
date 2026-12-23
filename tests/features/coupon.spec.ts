@@ -1,38 +1,29 @@
 import { test, expect } from '../../fixtures';
-import { applyCoupon, clearCart } from '../../helpers/cart';
-import { waitForLoader } from '../../helpers/magento-waits';
+import { applyCoupon } from '../../helpers/cart';
+import { env } from '../../helpers/env';
+import { NO_SIMPLE } from '../../helpers/navigation';
+import { waitForPageReady } from '../../helpers/magento-waits';
 
-const SIMPLE_URL_KEY = process.env.PRODUCT_SIMPLE_URL_KEY;
-const COUPON_CODE = process.env.TEST_COUPON_CODE;
+test.describe('Coupons', () => {
+  test.skip(!env.simpleUrlKey, NO_SIMPLE);
 
-test.describe('Cart — Coupon codes', () => {
-  test.skip(!SIMPLE_URL_KEY, 'Set PRODUCT_SIMPLE_URL_KEY in .env');
-  test.skip(!COUPON_CODE, 'Set TEST_COUPON_CODE in .env to enable coupon tests');
-
-  test.beforeEach(async ({ productPage, cartPage, page }) => {
-    await clearCart(page);
-    await productPage.goto(SIMPLE_URL_KEY!);
+  test.beforeEach(async ({ productPage, cartPage }) => {
+    await productPage.goto(env.simpleUrlKey);
     await productPage.addToCart();
     await cartPage.goto();
   });
 
-  test('apply valid coupon shows discount row in summary', async ({ page, cartPage }) => {
-    await applyCoupon(page, COUPON_CODE!);
-    await expect(cartPage.discountRow).toBeVisible({ timeout: 10_000 });
-  });
-
-  test('remove coupon hides discount row', async ({ page, cartPage }) => {
-    await applyCoupon(page, COUPON_CODE!);
-    await expect(cartPage.discountRow).toBeVisible({ timeout: 10_000 });
-
-    await cartPage.couponCancelButton.click();
-    await waitForLoader(page);
-    await expect(cartPage.discountRow).not.toBeVisible({ timeout: 10_000 });
-  });
-
-  test('invalid coupon code shows error message', async ({ page }) => {
+  test('an invalid code is rejected', async ({ cartPage, page }) => {
     await applyCoupon(page, 'INVALIDCOUPONXYZ999');
-    const errorMsg = page.locator('.message-error, .messages .message.message-error').first();
-    await expect(errorMsg).toBeVisible({ timeout: 10_000 });
+    await expect(cartPage.errorMessage).toBeVisible();
+  });
+
+  test('a valid code can be applied and removed', async ({ cartPage, page }) => {
+    test.skip(!env.couponCode, 'Set TEST_COUPON_CODE to test a valid coupon');
+    await applyCoupon(page, env.couponCode);
+    await expect(cartPage.discountRow).toBeVisible();
+    await cartPage.couponCancelButton.click();
+    await waitForPageReady(page);
+    await expect(cartPage.discountRow).toBeHidden();
   });
 });
