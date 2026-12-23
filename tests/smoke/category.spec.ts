@@ -16,11 +16,18 @@ test.describe('Category page', () => {
     await expect(categoryPage.productItems.first()).toBeVisible();
   });
 
-  test('product link opens its product page', async ({ categoryPage, productPage, page }) => {
-    const href = await categoryPage.firstProductLink.getAttribute('href');
-    await categoryPage.firstProductLink.click();
-    await page.waitForURL(url => url.pathname === new URL(href!, env.baseUrl).pathname);
+  test('every product card names and links to a product', async ({ categoryPage }) => {
+    for (const card of await categoryPage.productItems.all()) {
+      await expect(card).toContainText(/\S/);
+      await expect(categoryPage.productLinks(card), 'Product card without a link').not.toHaveCount(0);
+    }
+  });
+
+  test('clicking a product card opens its product page', async ({ categoryPage, productPage, page }) => {
+    const href = await categoryPage.clickCard(categoryPage.productItems.first());
+    await page.waitForURL(url => url.pathname === new URL(href).pathname);
     await expect(productPage.pageTitle).toBeVisible();
+    await expect(page.locator('.product-info-main, #product_addtocart_form').first()).toBeAttached();
   });
 
   for (const order of ['price', 'name']) {

@@ -1,5 +1,5 @@
 import { test, expect } from '../../fixtures';
-import { getMinicartCount, openMinicart } from '../../helpers/cart';
+import { getMinicartCount, MINICART_DISABLED, minicartEnabled, openMinicart } from '../../helpers/cart';
 import { env } from '../../helpers/env';
 import { NO_SIMPLE } from '../../helpers/navigation';
 import { appears, clickAndConfirm, waitForPageReady } from '../../helpers/magento-waits';
@@ -19,14 +19,19 @@ test.describe('Cart with one product', () => {
     await expect.poll(() => getMinicartCount(page)).toBeGreaterThan(0);
   });
 
-  test('minicart links to the cart page', async ({ page, cartPage }) => {
-    await openMinicart(page);
-    await page.locator('.block-minicart .action.viewcart').click();
+  test('minicart leads to the cart page', async ({ page, cartPage }) => {
+    if (await minicartEnabled(page)) {
+      await openMinicart(page);
+      await page.locator('.block-minicart .action.viewcart').click();
+    } else {
+      await cartPage.minicartToggle.click();
+    }
     await page.waitForURL(/checkout\/cart/);
     await expect(cartPage.cartItems).toHaveCount(1);
   });
 
   test('minicart quantity can be changed', async ({ page }) => {
+    test.skip(!(await minicartEnabled(page)), MINICART_DISABLED);
     await openMinicart(page);
     const qty = page.locator('.block-minicart input.cart-item-qty').first();
     test.skip(!(await appears(qty, 5_000)) || !(await qty.isEditable()), 'The minicart quantity is not editable in this theme');
@@ -42,6 +47,7 @@ test.describe('Cart with one product', () => {
   });
 
   test('minicart item can be removed', async ({ page }) => {
+    test.skip(!(await minicartEnabled(page)), MINICART_DISABLED);
     await openMinicart(page);
     await clickAndConfirm(page, page.locator('.block-minicart .action.delete').first());
     await expect.poll(() => getMinicartCount(page), { timeout: 20_000 }).toBe(0);

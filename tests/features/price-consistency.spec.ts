@@ -1,5 +1,5 @@
 import { test, expect } from '../../fixtures';
-import { openMinicart } from '../../helpers/cart';
+import { minicartEnabled, openMinicart } from '../../helpers/cart';
 import { env } from '../../helpers/env';
 import { NO_SIMPLE } from '../../helpers/navigation';
 
@@ -13,9 +13,11 @@ test('price is the same on the product page, minicart and cart', async ({ produc
   expect(price).not.toBe('');
 
   await productPage.addToCart();
-  await openMinicart(page);
-  await expect.poll(async () => digits(await page.locator('.block-minicart .minicart-items .price').first().innerText()))
-    .toBe(price);
+  if (await minicartEnabled(page)) {
+    await openMinicart(page);
+    await expect.poll(async () => digits(await page.locator('.block-minicart .minicart-items .price').first().innerText()))
+      .toBe(price);
+  }
 
   await cartPage.goto();
   const qty = await cartPage.qtyInput.inputValue();

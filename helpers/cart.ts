@@ -3,6 +3,14 @@ import { appears, clickAndConfirm, open, waitForLoader, waitForPageReady } from 
 
 export const minicartPanel = (page: Page) => page.locator('.minicart-wrapper .block-minicart').first();
 
+export const MINICART_DISABLED = 'Display Mini Cart is off (Stores > Configuration > Sales > Checkout > Mini Cart)';
+
+/** With "Display Mini Cart" off, Magento does not render the panel and the icon links to the cart. */
+export async function minicartEnabled(page: Page): Promise<boolean> {
+  await expect(page.locator('.minicart-wrapper').first()).toBeAttached();
+  return await minicartPanel(page).count() > 0;
+}
+
 /** Open the minicart. Some themes open it by themselves after add to cart. */
 export async function openMinicart(page: Page): Promise<void> {
   const panel = minicartPanel(page);

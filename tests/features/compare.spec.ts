@@ -9,8 +9,7 @@ test('products can be compared and removed from the comparison', async ({ catego
   test.skip(!env.compareEnabled, 'Product comparison is disabled on this store');
 
   await categoryPage.goto(env.categoryUrlKey);
-  const urls = await categoryPage.productLinks
-    .evaluateAll(links => (links as HTMLAnchorElement[]).slice(0, 2).map(link => link.href));
+  const urls = await categoryPage.productUrls(2);
   test.skip(urls.length < 2, 'The category has fewer than two products');
 
   for (const url of urls) {

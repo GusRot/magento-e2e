@@ -21,7 +21,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test } from '../../fixtures';
 import { login, NO_CUSTOMER } from '../../helpers/auth';
-import { openMinicart } from '../../helpers/cart';
+import { MINICART_DISABLED, minicartEnabled, openMinicart } from '../../helpers/cart';
 import { env } from '../../helpers/env';
 import { appears } from '../../helpers/magento-waits';
 import { categoryPath, NO_CATEGORY, NO_SIMPLE, productPath, searchPath } from '../../helpers/navigation';
@@ -297,6 +297,7 @@ test.describe('a11y suggestions — Luma defects (enable with A11Y_STRICT=true a
   test('minicart stays open and keeps focus while tabbing', async ({ page }) => {
     await openForA11y(page, '/');
 
+    test.skip(!(await minicartEnabled(page)), MINICART_DISABLED);
     const opened = await openMinicart(page).then(() => true, () => false);
     test.skip(!opened, 'Minicart dropdown did not open — markup or trigger may differ');
 
