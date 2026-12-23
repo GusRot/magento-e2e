@@ -1,52 +1,25 @@
-/**
- * Price consistency: verifies the product price is identical across
- * PDP → minicart → cart page subtotal.
- *
- * Silent price regressions (tax config changes, price rules firing
- * only on certain pages) are invisible to smoke tests but caught here.
- *
- * Note: checkout order summary is intentionally excluded — the custom
- * checkout collapses its totals block by default, making the subtotal
- * locator unreliable without first expanding it. Cart subtotal is the
- * last meaningful cross-check before the order is placed.
- */
 import { test, expect } from '../../fixtures';
-import { openMinicart, clearCart } from '../../helpers/cart';
+import { openMinicart } from '../../helpers/cart';
+import { env } from '../../helpers/env';
+import { NO_SIMPLE } from '../../helpers/navigation';
 
-const SIMPLE_URL_KEY = process.env.PRODUCT_SIMPLE_URL_KEY;
+/** Digits only, so "$1,234.00", "1.234,00 €" and "R$ 1.234,00" all compare the same way. */
+const digits = (text: string) => text.replace(/\D/g, '');
 
-test.describe('Price consistency — PDP → minicart → cart', () => {
-  test.skip(!SIMPLE_URL_KEY, 'Set PRODUCT_SIMPLE_URL_KEY in .env');
-  test.setTimeout(90_000);
+test('price is the same on the product page, minicart and cart', async ({ productPage, cartPage, page }) => {
+  test.skip(!env.simpleUrlKey, NO_SIMPLE);
+  await productPage.goto(env.simpleUrlKey);
+  const price = digits(await productPage.price.innerText());
+  expect(price).not.toBe('');
 
-  test('product price is consistent from PDP through cart subtotal', async ({
-    productPage, cartPage, page,
-  }) => {
-    await clearCart(page);
-    await productPage.goto(SIMPLE_URL_KEY!);
+  await productPage.addToCart();
+  await openMinicart(page);
+  await expect.poll(async () => digits(await page.locator('.block-minicart .minicart-items .price').first().innerText()))
+    .toBe(price);
 
-    // ── 1. Capture price on PDP ───────────────────────────────────────────────
-    await expect(productPage.price).toBeVisible();
-    const pdpPriceText = await productPage.price.innerText();
-    const priceMatch = pdpPriceText.match(/[\d,]+\.?\d*/);
-    expect(priceMatch).toBeTruthy();
-    const priceValue = priceMatch![0]; // e.g. "34.00"
-
-    await productPage.addToCart();
-
-    // ── 2. Verify price in minicart ───────────────────────────────────────────
-    await openMinicart(page);
-    const minicartPrice = page.locator(
-      '.minicart-items .price-excluding-tax .price, .minicart-items .price',
-    ).first();
-    await expect(minicartPrice).toBeVisible({ timeout: 10_000 });
-    const minicartPriceText = await minicartPrice.innerText();
-    expect(minicartPriceText).toContain(priceValue);
-
-    // ── 3. Verify subtotal on cart page ───────────────────────────────────────
-    await cartPage.goto();
-    await expect(cartPage.subtotal).toBeVisible();
-    const cartSubtotalText = await cartPage.subtotal.innerText();
-    expect(cartSubtotalText).toContain(priceValue);
-  });
+  await cartPage.goto();
+  const qty = await cartPage.qtyInput.inputValue();
+  test.skip(qty !== '1', 'This product has a minimum quantity, so the subtotal is not its unit price');
+  await expect(cartPage.subtotal).toBeVisible({ timeout: 20_000 });
+  expect(digits(await cartPage.subtotal.innerText())).toBe(price);
 });

@@ -1,50 +1,52 @@
 import { Locator } from '@playwright/test';
+import { categoryPath } from '../helpers/navigation';
 import { BasePage } from './BasePage';
 
 export class CategoryPage extends BasePage {
   get pageTitle(): Locator {
-    return this.page.getByRole('heading', { level: 1 });
-  }
-
-  get productGrid(): Locator {
-    // Amasty Infinite Scroll wraps .products-grid inside an amscroll-page div,
-    // causing both .products-grid and .product-items to exist simultaneously.
-    // Use .first() to avoid strict-mode violations.
-    // Luma default: .products-grid — safe on vanilla Luma (single element)
-    return this.page.locator('.products-grid, .product-items').first();
+    return this.page.getByRole('heading', { level: 1 }).first();
   }
 
   get productItems(): Locator {
-    return this.page.locator('.product-item');
+    return this.page.locator('.products.wrapper .product-item');
+  }
+
+  /** Product name links. Some themes wrap the card in the link instead of the name. */
+  get productLinks(): Locator {
+    return this.productItems.locator('a.product-item-link, a:has(.product-item-link)');
   }
 
   get firstProductLink(): Locator {
-    return this.page.locator('.product-item-link').first();
+    return this.productLinks.first();
   }
 
   get toolbar(): Locator {
-    return this.page.locator('.toolbar.toolbar-products').first();
+    return this.page.locator('.toolbar-products').first();
   }
 
   get layeredNav(): Locator {
-    return this.page.locator('.sidebar-main .filter, #layered-filter-block');
+    return this.page.locator('#layered-filter-block');
+  }
+
+  get filterTitles(): Locator {
+    return this.page.locator('#narrow-by-list .filter-options-title');
   }
 
   get sortSelect(): Locator {
-    return this.page.locator('#sorter, .toolbar-sorter select').first();
+    return this.page.locator('#sorter').first();
   }
 
-  // The inactive view-mode link (the active one is a <strong>, not clickable as a link)
+  /** The active mode is a <strong>; only the inactive one is a link. */
   get listModeLink(): Locator {
-    return this.page.locator('a.modes-mode[data-value="list"], .mode-list:not(strong)').first();
+    return this.page.locator('a.modes-mode[data-value="list"]').first();
   }
 
-  async goto(urlKey: string): Promise<void> {
-    await super.goto(`/${urlKey}.html`);
+  /** Rendered per toolbar (top and bottom); Luma shows only the bottom one. */
+  get limiter(): Locator {
+    return this.page.locator('select#limiter:visible').first();
   }
 
-  async openFirstProduct(): Promise<void> {
-    await this.firstProductLink.click();
-    await this.page.waitForLoadState('domcontentloaded');
+  async goto(urlKey: string, query = '') {
+    return this.open(`${categoryPath(urlKey)}${query}`);
   }
 }
